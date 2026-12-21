@@ -20,9 +20,12 @@
   
   /* User Scale Keyboard */
   .scale-box { background: var(--panel); padding: 10px 14px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .scale-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
+  .scale-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .keys { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
-  .key { padding: 12px 0; text-align: center; background: #2a2d37; border-radius: 6px; font-size: 13px; font-weight: bold; color: var(--muted); touch-action: manipulation; }
+  .key { padding: 12px 0; text-align: center; background: #2a2d37; border-radius: 6px; font-size: 13px; font-weight: bold; color: var(--muted); touch-action: manipulation; position: relative; }
   .key.active { background: var(--accent); color: #000; }
+  .key.root-note { box-shadow: inset 0 -3px 0 #fff; }
 
   /* Track Container */
   .track { background: var(--panel); padding: 12px 14px; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; }
@@ -97,15 +100,41 @@
   <div class="control-group">BPM: <input type="number" id="bpmInput" value="120" min="30" max="240" style="width:62px; padding:8px; border-radius:6px; border:none; background:#2c303d; color:#fff; font-weight:bold;"></div>
   <div class="control-group">MIDI Out: <select id="midiOutSelect"><option>Suche Ports...</option></select></div>
   <div class="control-group">
-    <label><input type="checkbox" id="linkCvGate"> Spur A (CV) + Spur B (Gate) koppeln</label>
+    Kopplung:
+    <select id="linkMode">
+      <option value="none">Unabhängig (Ch 1 & 2)</option>
+      <option value="parallel">A (CV) + B (Gate) Parallel</option>
+      <option value="gateAdvance">A (CV) + B (Gate-Advance)</option>
+    </select>
   </div>
 </div>
 
-<!-- User Scale Selector -->
+<!-- Scale & User Scale Selector -->
 <div class="scale-box">
-  <div style="display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--muted);">
-    <span><strong>User Scale</strong> (Tippe Töne an/aus)</span>
-    <span>Basis-Oktave: <select id="baseOctave"><option value="36">C2</option><option value="48" selected>C3</option><option value="60">C4</option></select></span>
+  <div class="scale-header">
+    <span><strong>Scale / User Scale</strong> (Tasten tippen zum Anpassen)</span>
+    <div class="scale-controls">
+      <span>Root:</span>
+      <select id="rootNoteSelect"></select>
+      <span>Scale:</span>
+      <select id="scalePresetSelect">
+        <option value="minorPent" selected>Minor Pentatonic</option>
+        <option value="minor">Natural Minor (Aeolian)</option>
+        <option value="dorian">Dorian</option>
+        <option value="phrygian">Phrygian</option>
+        <option value="phrygianDom">Phrygian Dominant</option>
+        <option value="harmonicMinor">Harmonic Minor</option>
+        <option value="blues">Minor Blues</option>
+        <option value="major">Major (Ionian)</option>
+        <option value="custom">Custom (Angepasst)</option>
+      </select>
+      <span>Oktave:</span>
+      <select id="baseOctave">
+        <option value="36">C2</option>
+        <option value="48" selected>C3</option>
+        <option value="60">C4</option>
+      </select>
+    </div>
   </div>
   <div class="keys" id="scaleKeys"></div>
 </div>
@@ -115,7 +144,33 @@
 
 <script>
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-let userScale = [true, false, false, true, false, true, false, true, false, false, true, false];
+
+// Gängige Skalen-Intervalle (in Halbtönen ab Grundton) für elektronische Musik
+const SCALE_PRESETS = {
+  minorPent:     [0, 3, 5, 7, 10],
+  minor:         [0, 2, 3, 5, 7, 8, 10],
+  dorian:        [0, 2, 3, 5, 7, 9, 10],
+  phrygian:      [0, 1, 3, 5, 7, 8, 10],
+  phrygianDom:   [0, 1, 4, 5, 7, 8, 10],
+  harmonicMinor: [0, 2, 3, 5, 7, 8, 11],
+  blues:         [0, 3, 5, 6, 7, 10],
+  major:         [0, 2, 4, 5, 7, 9, 11]
+};
+
+let rootNote = 0; // 0 = C
+let userScale = Array(12).fill(false);
+
+function applyScalePreset() {
+  const presetKey = document.getElementById('scalePresetSelect').value;
+  if (presetKey === 'custom') return;
+  const intervals = SCALE_PRESETS[presetKey] || SCALE_PRESETS.minorPent;
+  userScale = Array(12).fill(false);
+  intervals.forEach(interval => {
+    userScale[(rootNote + interval) % 12] = true;
+  });
+  renderScaleKeys();
+  renderTracks();
+}
 
 function getScaleNotes() {
   const base = parseInt(document.getElementById('baseOctave').value, 10);
@@ -125,7 +180,7 @@ function getScaleNotes() {
       if (userScale[i]) notes.push(base + oct * 12 + i);
     }
   }
-  return notes.length ? notes : [base];
+  return notes.length ? notes : [base + rootNote];
 }
 
 function midiToName(midi) {
@@ -141,23 +196,47 @@ const tracks = [
     steps: Array.from({ length: 16 }, (_, i) => ({ state: i % 4 === 0 ? 'on' : 'mute', degree: 0, gate: 0.4, vel: 110, ratchet: 1 })) }
 ];
 
-// User Scale UI (reagiert direkt auf pointerdown)
-const scaleKeysEl = document.getElementById('scaleKeys');
+// Root-Dropdown füllen
+const rootSelectEl = document.getElementById('rootNoteSelect');
 NOTE_NAMES.forEach((name, idx) => {
-  const btn = document.createElement('div');
-  btn.className = 'key' + (userScale[idx] ? ' active' : '');
-  btn.textContent = name;
-  btn.onpointerdown = (e) => {
-    e.preventDefault();
-    userScale[idx] = !userScale[idx];
-    btn.classList.toggle('active');
-    renderTracks();
-  };
-  scaleKeysEl.appendChild(btn);
+  const opt = document.createElement('option');
+  opt.value = idx;
+  opt.textContent = name;
+  rootSelectEl.appendChild(opt);
 });
+
+rootSelectEl.onchange = () => {
+  rootNote = parseInt(rootSelectEl.value, 10);
+  if (document.getElementById('scalePresetSelect').value === 'custom') {
+    document.getElementById('scalePresetSelect').value = 'minorPent';
+  }
+  applyScalePreset();
+};
+
+document.getElementById('scalePresetSelect').onchange = applyScalePreset;
 document.getElementById('baseOctave').onchange = renderTracks;
 
-// Schnelles Playhead-Update ohne DOM neu zu bauen
+// User Scale Keyboard rendern
+function renderScaleKeys() {
+  const scaleKeysEl = document.getElementById('scaleKeys');
+  scaleKeysEl.innerHTML = '';
+  NOTE_NAMES.forEach((name, idx) => {
+    const btn = document.createElement('div');
+    btn.className = 'key' 
+      + (userScale[idx] ? ' active' : '') 
+      + (idx === rootNote ? ' root-note' : '');
+    btn.textContent = name;
+    btn.onpointerdown = (e) => {
+      e.preventDefault();
+      userScale[idx] = !userScale[idx];
+      document.getElementById('scalePresetSelect').value = 'custom';
+      renderScaleKeys();
+      renderTracks();
+    };
+    scaleKeysEl.appendChild(btn);
+  });
+}
+
 function updatePlayheadUI() {
   tracks.forEach((track, tIdx) => {
     const stepEls = document.querySelectorAll(`.track[data-track="${tIdx}"] .step`);
@@ -198,7 +277,6 @@ function renderTracks() {
       modeBtns.appendChild(b);
     });
 
-    // Horizontaler Touch-Slider für Step-Anzahl (1–16)
     const lenSlider = document.createElement('div');
     lenSlider.className = 'length-slider';
     const fillPct = (track.length / 16) * 100;
@@ -242,7 +320,6 @@ function renderTracks() {
       const midiNote = scaleNotes[step.degree % scaleNotes.length];
       const noteLabel = midiToName(midiNote);
 
-      // 3-State Button reagiert sofort bei Touch (onpointerdown)
       const btn = document.createElement('div');
       btn.className = 'step-btn';
       btn.innerHTML = step.state === 'skip' 
@@ -325,41 +402,46 @@ if (navigator.requestMIDIAccess) {
   });
 }
 
+function sendMidiTrigger(triggerStep, pitchStep, outChannel, baseTimestamp, stepMs, scaleNotes) {
+  if (!triggerStep || triggerStep.state !== 'on' || !pitchStep || !midiOutput) return;
+  const note = scaleNotes[pitchStep.degree % scaleNotes.length];
+  const count = triggerStep.ratchet;
+  const subStepMs = stepMs / count;
+  const gateMs = subStepMs * triggerStep.gate;
+
+  for (let r = 0; r < count; r++) {
+    const tOn = baseTimestamp + r * subStepMs;
+    midiOutput.send([0x90 | (outChannel - 1), note, triggerStep.vel], tOn);
+    midiOutput.send([0x80 | (outChannel - 1), note, 0], tOn + gateMs);
+  }
+}
+
 function scheduleStep(audioTime) {
   const bpm = parseFloat(document.getElementById('bpmInput').value) || 120;
   const stepMs = (60 / bpm / 4) * 1000;
   const baseTimestamp = performance.now() + (audioTime - audioCtx.currentTime) * 1000;
   const scaleNotes = getScaleNotes();
-  const linkCvGate = document.getElementById('linkCvGate').checked;
+  const linkMode = document.getElementById('linkMode').value;
 
-  const activeSteps = tracks.map(track => advanceTrackStep(track));
-
-  tracks.forEach((track, tIdx) => {
-    if (linkCvGate && tIdx === 0) return;
-
-    let triggerStep = activeSteps[tIdx];
-    let pitchStep = activeSteps[tIdx];
-    let outChannel = track.channel;
-
-    if (linkCvGate && tIdx === 1) {
-      pitchStep = activeSteps[0];
-      outChannel = tracks[0].channel;
+  if (linkMode === 'none') {
+    tracks.forEach(track => {
+      const step = advanceTrackStep(track);
+      sendMidiTrigger(step, step, track.channel, baseTimestamp, stepMs, scaleNotes);
+    });
+  } else if (linkMode === 'parallel') {
+    const stepA = advanceTrackStep(tracks[0]);
+    const stepB = advanceTrackStep(tracks[1]);
+    sendMidiTrigger(stepB, stepA, tracks[0].channel, baseTimestamp, stepMs, scaleNotes);
+  } else if (linkMode === 'gateAdvance') {
+    const stepB = advanceTrackStep(tracks[1]);
+    if (stepB && stepB.state === 'on') {
+      const stepA = advanceTrackStep(tracks[0]);
+      sendMidiTrigger(stepB, stepA, tracks[0].channel, baseTimestamp, stepMs, scaleNotes);
+    } else if (tracks[0].current === -1) {
+      advanceTrackStep(tracks[0]);
     }
+  }
 
-    if (triggerStep && triggerStep.state === 'on' && pitchStep && midiOutput) {
-      const note = scaleNotes[pitchStep.degree % scaleNotes.length];
-      const count = triggerStep.ratchet;
-      const subStepMs = stepMs / count;
-      const gateMs = subStepMs * triggerStep.gate;
-
-      for (let r = 0; r < count; r++) {
-        const tOn = baseTimestamp + r * subStepMs;
-        midiOutput.send([0x90 | (outChannel - 1), note, triggerStep.vel], tOn);
-        midiOutput.send([0x80 | (outChannel - 1), note, 0], tOn + gateMs);
-      }
-    }
-  });
-  // Nur noch das Lauflicht aktualisieren, ohne das Grid abzureißen!
   requestAnimationFrame(updatePlayheadUI);
 }
 
@@ -390,7 +472,8 @@ document.getElementById('playBtn').onpointerdown = function(e) {
   }
 };
 
-renderTracks();
+// Initiales Preset laden
+applyScalePreset();
 </script>
 </body>
 </html>

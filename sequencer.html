@@ -14,14 +14,14 @@
   
   /* Top Bar */
   .topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: var(--panel); padding: 10px 14px; border-radius: 10px; }
-  button, select { background: #2c303d; color: var(--text); border: none; padding: 10px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+  button, select { background: #2c303d; color: var(--text); border: none; padding: 10px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; touch-action: manipulation; }
   button.play.running { background: #28a745; color: #fff; }
   .control-group { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
   
   /* User Scale Keyboard */
   .scale-box { background: var(--panel); padding: 10px 14px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
   .keys { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
-  .key { padding: 12px 0; text-align: center; background: #2a2d37; border-radius: 6px; font-size: 13px; font-weight: bold; color: var(--muted); }
+  .key { padding: 12px 0; text-align: center; background: #2a2d37; border-radius: 6px; font-size: 13px; font-weight: bold; color: var(--muted); touch-action: manipulation; }
   .key.active { background: var(--accent); color: #000; }
 
   /* Track Container */
@@ -76,7 +76,7 @@
   .step.current { border-color: #fff; }
   
   /* 3-State Step Button */
-  .step-btn { width: 100%; height: 36px; border-radius: 5px; background: #2a2e3b; font-size: 11px; font-weight: 700; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+  .step-btn { width: 100%; height: 36px; border-radius: 5px; background: #2a2e3b; font-size: 11px; font-weight: 700; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; touch-action: manipulation; }
   .step.state-on .step-btn { background: var(--accent); color: #000; }
   .track-b .step.state-on .step-btn { background: var(--accent2); color: #000; }
   .step.state-skip .step-btn { background: rgba(230, 57, 70, 0.25); border: 1px solid var(--skip); color: #ff8fa3; }
@@ -141,24 +141,41 @@ const tracks = [
     steps: Array.from({ length: 16 }, (_, i) => ({ state: i % 4 === 0 ? 'on' : 'mute', degree: 0, gate: 0.4, vel: 110, ratchet: 1 })) }
 ];
 
+// User Scale UI (reagiert direkt auf pointerdown)
 const scaleKeysEl = document.getElementById('scaleKeys');
 NOTE_NAMES.forEach((name, idx) => {
   const btn = document.createElement('div');
   btn.className = 'key' + (userScale[idx] ? ' active' : '');
   btn.textContent = name;
-  btn.onclick = () => { userScale[idx] = !userScale[idx]; btn.classList.toggle('active'); renderTracks(); };
+  btn.onpointerdown = (e) => {
+    e.preventDefault();
+    userScale[idx] = !userScale[idx];
+    btn.classList.toggle('active');
+    renderTracks();
+  };
   scaleKeysEl.appendChild(btn);
 });
 document.getElementById('baseOctave').onchange = renderTracks;
+
+// Schnelles Playhead-Update ohne DOM neu zu bauen
+function updatePlayheadUI() {
+  tracks.forEach((track, tIdx) => {
+    const stepEls = document.querySelectorAll(`.track[data-track="${tIdx}"] .step`);
+    stepEls.forEach((el, sIdx) => {
+      el.classList.toggle('current', track.current === sIdx);
+    });
+  });
+}
 
 function renderTracks() {
   const container = document.getElementById('tracksContainer');
   container.innerHTML = '';
   const scaleNotes = getScaleNotes();
 
-  tracks.forEach((track) => {
+  tracks.forEach((track, tIdx) => {
     const tDiv = document.createElement('div');
     tDiv.className = `track ${track.css}`;
+    tDiv.dataset.track = tIdx;
 
     const header = document.createElement('div');
     header.className = 'track-header';
@@ -173,7 +190,11 @@ function renderTracks() {
       const b = document.createElement('button');
       b.className = track.editMode === m ? 'active' : '';
       b.textContent = m.toUpperCase();
-      b.onclick = () => { track.editMode = m; renderTracks(); };
+      b.onpointerdown = (e) => {
+        e.preventDefault();
+        track.editMode = m;
+        renderTracks();
+      };
       modeBtns.appendChild(b);
     });
 
@@ -221,12 +242,14 @@ function renderTracks() {
       const midiNote = scaleNotes[step.degree % scaleNotes.length];
       const noteLabel = midiToName(midiNote);
 
+      // 3-State Button reagiert sofort bei Touch (onpointerdown)
       const btn = document.createElement('div');
       btn.className = 'step-btn';
       btn.innerHTML = step.state === 'skip' 
         ? `<span>${noteLabel}</span><span style="font-size:9px;">SKIP</span>` 
         : `<span>${noteLabel}</span>`;
-      btn.onclick = () => {
+      btn.onpointerdown = (e) => {
+        e.preventDefault();
         step.state = NEXT_STATE[step.state];
         renderTracks();
       };
@@ -336,7 +359,8 @@ function scheduleStep(audioTime) {
       }
     }
   });
-  requestAnimationFrame(renderTracks);
+  // Nur noch das Lauflicht aktualisieren, ohne das Grid abzureißen!
+  requestAnimationFrame(updatePlayheadUI);
 }
 
 function scheduler() {
@@ -348,7 +372,8 @@ function scheduler() {
   timerID = setTimeout(scheduler, 25);
 }
 
-document.getElementById('playBtn').onclick = function() {
+document.getElementById('playBtn').onpointerdown = function(e) {
+  e.preventDefault();
   isPlaying = !isPlaying;
   this.textContent = isPlaying ? '⏹ Stop' : '▶ Start';
   this.classList.toggle('running', isPlaying);
@@ -359,6 +384,8 @@ document.getElementById('playBtn').onclick = function() {
     scheduler();
   } else {
     clearTimeout(timerID);
+    tracks.forEach(t => t.current = -1);
+    updatePlayheadUI();
     if (midiOutput) [0, 1].forEach(ch => midiOutput.send([0xB0 | ch, 123, 0]));
   }
 };

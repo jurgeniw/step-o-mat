@@ -7,36 +7,80 @@
 <style>
   :root {
     --bg: #141519; --panel: #1e2028; --accent: #ff7b00; --accent2: #00d2ff;
-    --text: #f0f0f5; --muted: #7a8093; --active-step: #2d313e;
+    --skip: #e63946; --text: #f0f0f5; --muted: #7a8093;
   }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; font-family: -apple-system, sans-serif; }
   body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; display: flex; flex-direction: column; gap: 12px; }
   
   /* Top Bar */
-  .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--panel); padding: 10px; border-radius: 10px; }
+  .topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: var(--panel); padding: 10px 14px; border-radius: 10px; }
   button, select { background: #2c303d; color: var(--text); border: none; padding: 10px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; }
   button.play.running { background: #28a745; color: #fff; }
-  .control-group { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .control-group { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
   
   /* User Scale Keyboard */
-  .scale-box { background: var(--panel); padding: 10px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .scale-box { background: var(--panel); padding: 10px 14px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
   .keys { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
   .key { padding: 12px 0; text-align: center; background: #2a2d37; border-radius: 6px; font-size: 13px; font-weight: bold; color: var(--muted); }
   .key.active { background: var(--accent); color: #000; }
 
   /* Track Container */
-  .track { background: var(--panel); padding: 12px; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; }
-  .track-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .track { background: var(--panel); padding: 12px 14px; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .track-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
   .track-title { font-weight: 700; font-size: 15px; }
+  .mode-btns { display: flex; gap: 4px; }
   .mode-btns button.active { background: var(--accent2); color: #000; }
 
-  /* 16 Step Grid */
-  .steps { display: grid; grid-template-columns: repeat(16, 1fr); gap: 5px; }
-  .step { background: #16181f; border-radius: 8px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 2px solid transparent; }
+  /* Horizontaler Touch-Slider für Step-Länge */
+  .length-slider {
+    width: 150px;
+    height: 36px;
+    background: #16181f;
+    border: 1px solid #353948;
+    border-radius: 8px;
+    position: relative;
+    overflow: hidden;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .length-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: rgba(255, 123, 0, 0.35);
+    pointer-events: none;
+  }
+  .track-b .length-fill {
+    background: rgba(0, 210, 255, 0.35);
+  }
+  .length-label {
+    position: relative;
+    z-index: 1;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: var(--text);
+    pointer-events: none;
+  }
+
+  /* 16 Step Grid + dezente 4er-Unterteilung */
+  .steps { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
+  .step-wrapper { position: relative; display: flex; }
+  .step-wrapper:nth-child(4n):not(:last-child) {
+    padding-right: 6px;
+    margin-right: 3px;
+    border-right: 1px dashed rgba(255, 255, 255, 0.16);
+  }
+  .step { width: 100%; background: #16181f; border-radius: 8px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 2px solid transparent; transition: opacity 0.15s; }
   .step.current { border-color: #fff; }
-  .step-btn { width: 100%; height: 34px; border-radius: 5px; background: #2a2e3b; font-size: 11px; font-weight: 700; color: var(--muted); display: flex; align-items: center; justify-content: center; }
-  .step.on .step-btn { background: var(--accent); color: #000; }
-  .track-b .step.on .step-btn { background: var(--accent2); color: #000; }
+  
+  /* 3-State Step Button */
+  .step-btn { width: 100%; height: 36px; border-radius: 5px; background: #2a2e3b; font-size: 11px; font-weight: 700; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+  .step.state-on .step-btn { background: var(--accent); color: #000; }
+  .track-b .step.state-on .step-btn { background: var(--accent2); color: #000; }
+  .step.state-skip .step-btn { background: rgba(230, 57, 70, 0.25); border: 1px solid var(--skip); color: #ff8fa3; }
+  .step.state-skip { opacity: 0.55; }
   
   .val-label { font-size: 11px; font-weight: 600; color: var(--text); height: 14px; }
   
@@ -50,7 +94,7 @@
 
 <div class="topbar">
   <button id="playBtn" class="play">▶ Start</button>
-  <div class="control-group">BPM: <input type="number" id="bpmInput" value="120" min="30" max="240" style="width:60px; padding:8px; border-radius:6px; border:none; background:#2c303d; color:#fff;"></div>
+  <div class="control-group">BPM: <input type="number" id="bpmInput" value="120" min="30" max="240" style="width:62px; padding:8px; border-radius:6px; border:none; background:#2c303d; color:#fff; font-weight:bold;"></div>
   <div class="control-group">MIDI Out: <select id="midiOutSelect"><option>Suche Ports...</option></select></div>
   <div class="control-group">
     <label><input type="checkbox" id="linkCvGate"> Spur A (CV) + Spur B (Gate) koppeln</label>
@@ -59,7 +103,7 @@
 
 <!-- User Scale Selector -->
 <div class="scale-box">
-  <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--muted);">
+  <div style="display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--muted);">
     <span><strong>User Scale</strong> (Tippe Töne an/aus)</span>
     <span>Basis-Oktave: <select id="baseOctave"><option value="36">C2</option><option value="48" selected>C3</option><option value="60">C4</option></select></span>
   </div>
@@ -71,7 +115,6 @@
 
 <script>
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-// Standard: C-Moll Pentatonik aktiv (C, D#, F, G, A#)
 let userScale = [true, false, false, true, false, true, false, true, false, false, true, false];
 
 function getScaleNotes() {
@@ -86,35 +129,28 @@ function getScaleNotes() {
 }
 
 function midiToName(midi) {
-  const name = NOTE_NAMES[midi % 12];
-  const octave = Math.floor(midi / 12) - 1;
-  return `${name}${octave}`;
+  return `${NOTE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
 }
 
-// Track Datenstruktur (2x 16 Steps)
+const NEXT_STATE = { on: 'mute', mute: 'skip', skip: 'on' };
+
 const tracks = [
   { id: 0, name: 'Spur A (CV / Pitch)', channel: 1, length: 16, current: -1, editMode: 'note', css: 'track-a',
-    steps: Array.from({ length: 16 }, (_, i) => ({ active: i % 2 === 0, degree: i % 8, gate: 0.5, vel: 100, ratchet: 1 })) },
+    steps: Array.from({ length: 16 }, (_, i) => ({ state: i % 2 === 0 ? 'on' : 'mute', degree: i % 8, gate: 0.5, vel: 100, ratchet: 1 })) },
   { id: 1, name: 'Spur B (Gate / Mod)', channel: 2, length: 16, current: -1, editMode: 'gate', css: 'track-b',
-    steps: Array.from({ length: 16 }, (_, i) => ({ active: i % 4 === 0, degree: 0, gate: 0.4, vel: 110, ratchet: 1 })) }
+    steps: Array.from({ length: 16 }, (_, i) => ({ state: i % 4 === 0 ? 'on' : 'mute', degree: 0, gate: 0.4, vel: 110, ratchet: 1 })) }
 ];
 
-// UI: User Scale bauen
 const scaleKeysEl = document.getElementById('scaleKeys');
 NOTE_NAMES.forEach((name, idx) => {
   const btn = document.createElement('div');
   btn.className = 'key' + (userScale[idx] ? ' active' : '');
   btn.textContent = name;
-  btn.onclick = () => {
-    userScale[idx] = !userScale[idx];
-    btn.classList.toggle('active');
-    renderTracks();
-  };
+  btn.onclick = () => { userScale[idx] = !userScale[idx]; btn.classList.toggle('active'); renderTracks(); };
   scaleKeysEl.appendChild(btn);
 });
 document.getElementById('baseOctave').onchange = renderTracks;
 
-// UI: Tracks & Fader bauen
 function renderTracks() {
   const container = document.getElementById('tracksContainer');
   container.innerHTML = '';
@@ -124,58 +160,85 @@ function renderTracks() {
     const tDiv = document.createElement('div');
     tDiv.className = `track ${track.css}`;
 
-    // Header mit Modus-Wahl (Note, Gate, Velocity, Ratchet) & Track-Länge
     const header = document.createElement('div');
     header.className = 'track-header';
-    header.innerHTML = `
-      <div class="track-title">${track.name} (Ch ${track.channel})</div>
-      <div class="mode-btns">
-        ${['note', 'gate', 'vel', 'ratchet'].map(m => 
-          `<button class="${track.editMode === m ? 'active' : ''}" data-mode="${m}">${m.toUpperCase()}</button>`
-        ).join('')}
-      </div>
-      <div class="control-group">Steps: 
-        <input type="number" min="1" max="16" value="${track.length}" style="width:48px; padding:6px; border-radius:6px; border:none; background:#2c303d; color:#fff;">
-      </div>
+
+    const title = document.createElement('div');
+    title.className = 'track-title';
+    title.textContent = `${track.name} (Ch ${track.channel})`;
+
+    const modeBtns = document.createElement('div');
+    modeBtns.className = 'mode-btns';
+    ['note', 'gate', 'vel', 'ratchet'].forEach(m => {
+      const b = document.createElement('button');
+      b.className = track.editMode === m ? 'active' : '';
+      b.textContent = m.toUpperCase();
+      b.onclick = () => { track.editMode = m; renderTracks(); };
+      modeBtns.appendChild(b);
+    });
+
+    // Horizontaler Touch-Slider für Step-Anzahl (1–16)
+    const lenSlider = document.createElement('div');
+    lenSlider.className = 'length-slider';
+    const fillPct = (track.length / 16) * 100;
+    lenSlider.innerHTML = `
+      <div class="length-fill" style="width: ${fillPct}%;"></div>
+      <span class="length-label">STEPS ${track.length}</span>
     `;
 
-    header.querySelectorAll('.mode-btns button').forEach(b => {
-      b.onclick = () => { track.editMode = b.dataset.mode; renderTracks(); };
-    });
-    header.querySelector('input').onchange = (e) => {
-      track.length = Math.max(1, Math.min(16, parseInt(e.target.value, 10) || 16));
-      renderTracks();
+    const updateLength = (clientX) => {
+      const rect = lenSlider.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const newLen = Math.max(1, Math.min(16, Math.ceil(ratio * 16)));
+      if (newLen !== track.length) {
+        track.length = newLen;
+        renderTracks();
+      }
     };
+
+    lenSlider.onpointerdown = (e) => {
+      lenSlider.setPointerCapture(e.pointerId);
+      updateLength(e.clientX);
+    };
+    lenSlider.onpointermove = (e) => {
+      if (e.buttons > 0 || e.pressure > 0) updateLength(e.clientX);
+    };
+
+    header.append(title, modeBtns, lenSlider);
     tDiv.appendChild(header);
 
-    // 16 Steps
     const stepsGrid = document.createElement('div');
     stepsGrid.className = 'steps';
 
     track.steps.forEach((step, sIdx) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'step-wrapper';
+
       const sDiv = document.createElement('div');
-      sDiv.className = `step ${step.active ? 'on' : ''} ${track.current === sIdx ? 'current' : ''}`;
-      if (sIdx >= track.length) sDiv.style.opacity = '0.3';
+      sDiv.className = `step state-${step.state} ${track.current === sIdx ? 'current' : ''}`;
+      if (sIdx >= track.length) sDiv.style.opacity = '0.22';
 
       const midiNote = scaleNotes[step.degree % scaleNotes.length];
       const noteLabel = midiToName(midiNote);
 
-      // Step On/Off Button zeigt immer den Notennamen
       const btn = document.createElement('div');
       btn.className = 'step-btn';
-      btn.textContent = noteLabel;
-      btn.onclick = () => { step.active = !step.active; renderTracks(); };
+      btn.innerHTML = step.state === 'skip' 
+        ? `<span>${noteLabel}</span><span style="font-size:9px;">SKIP</span>` 
+        : `<span>${noteLabel}</span>`;
+      btn.onclick = () => {
+        step.state = NEXT_STATE[step.state];
+        renderTracks();
+      };
 
-      // Wert-Anzeige je nach gewähltem Parameter
       const valLabel = document.createElement('div');
       valLabel.className = 'val-label';
       let normVal = 0;
-      if (track.editMode === 'note') { valLabel.textContent = noteLabel; normVal = (step.degree % scaleNotes.length) / Math.max(1, scaleNotes.length - 1); }
-      if (track.editMode === 'gate') { valLabel.textContent = Math.round(step.gate * 100) + '%'; normVal = step.gate; }
-      if (track.editMode === 'vel')  { valLabel.textContent = step.vel; normVal = step.vel / 127; }
+      if (track.editMode === 'note')    { valLabel.textContent = noteLabel; normVal = (step.degree % scaleNotes.length) / Math.max(1, scaleNotes.length - 1); }
+      if (track.editMode === 'gate')    { valLabel.textContent = Math.round(step.gate * 100) + '%'; normVal = step.gate; }
+      if (track.editMode === 'vel')     { valLabel.textContent = step.vel; normVal = step.vel / 127; }
       if (track.editMode === 'ratchet') { valLabel.textContent = step.ratchet + 'x'; normVal = (step.ratchet - 1) / 3; }
 
-      // Touch-Fader
       const fader = document.createElement('div');
       fader.className = 'fader-wrap';
       const fill = document.createElement('div');
@@ -186,10 +249,10 @@ function renderTracks() {
       const updateFader = (clientY) => {
         const rect = fader.getBoundingClientRect();
         const ratio = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
-        if (track.editMode === 'note') step.degree = Math.round(ratio * (scaleNotes.length - 1));
-        if (track.editMode === 'gate') step.gate = Math.max(0.05, Math.round(ratio * 20) / 20);
-        if (track.editMode === 'vel')  step.vel = Math.max(1, Math.round(ratio * 127));
-        if (track.editMode === 'ratchet') step.ratchet = 1 + Math.round(ratio * 3); // 1x bis 4x
+        if (track.editMode === 'note')    step.degree = Math.round(ratio * (scaleNotes.length - 1));
+        if (track.editMode === 'gate')    step.gate = Math.max(0.05, Math.round(ratio * 20) / 20);
+        if (track.editMode === 'vel')     step.vel = Math.max(1, Math.round(ratio * 127));
+        if (track.editMode === 'ratchet') step.ratchet = 1 + Math.round(ratio * 3);
         renderTracks();
       };
 
@@ -197,7 +260,8 @@ function renderTracks() {
       fader.onpointermove = (e) => { if (e.buttons > 0 || e.pressure > 0) updateFader(e.clientY); };
 
       sDiv.append(btn, valLabel, fader);
-      stepsGrid.appendChild(sDiv);
+      wrapper.appendChild(sDiv);
+      stepsGrid.appendChild(wrapper);
     });
 
     tDiv.appendChild(stepsGrid);
@@ -205,7 +269,17 @@ function renderTracks() {
   });
 }
 
-// Web MIDI & Lookahead Scheduler
+function advanceTrackStep(track) {
+  for (let i = 0; i < track.length; i++) {
+    track.current = (track.current + 1) % track.length;
+    if (track.steps[track.current].state !== 'skip') {
+      return track.steps[track.current];
+    }
+  }
+  track.current = 0;
+  return null;
+}
+
 let midiOutput = null;
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 let isPlaying = false, nextStepTime = 0, timerID = null;
@@ -235,23 +309,21 @@ function scheduleStep(audioTime) {
   const scaleNotes = getScaleNotes();
   const linkCvGate = document.getElementById('linkCvGate').checked;
 
+  const activeSteps = tracks.map(track => advanceTrackStep(track));
+
   tracks.forEach((track, tIdx) => {
-    track.current = (track.current + 1) % track.length;
-    const step = track.steps[track.current];
+    if (linkCvGate && tIdx === 0) return;
 
-    // Wenn CV+Gate gekoppelt: Spur A liefert Tonhöhe, Spur B triggert Gate/Ratchet/Velo
-    if (linkCvGate && tIdx === 0) return; 
-
-    let triggerStep = step;
-    let pitchStep = step;
+    let triggerStep = activeSteps[tIdx];
+    let pitchStep = activeSteps[tIdx];
     let outChannel = track.channel;
 
     if (linkCvGate && tIdx === 1) {
-      pitchStep = tracks[0].steps[tracks[0].current];
+      pitchStep = activeSteps[0];
       outChannel = tracks[0].channel;
     }
 
-    if (triggerStep.active && midiOutput) {
+    if (triggerStep && triggerStep.state === 'on' && pitchStep && midiOutput) {
       const note = scaleNotes[pitchStep.degree % scaleNotes.length];
       const count = triggerStep.ratchet;
       const subStepMs = stepMs / count;
@@ -287,7 +359,7 @@ document.getElementById('playBtn').onclick = function() {
     scheduler();
   } else {
     clearTimeout(timerID);
-    if (midiOutput) [0, 1].forEach(ch => midiOutput.send([0xB0 | ch, 123, 0])); // All Notes Off
+    if (midiOutput) [0, 1].forEach(ch => midiOutput.send([0xB0 | ch, 123, 0]));
   }
 };
 
